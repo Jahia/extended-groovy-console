@@ -47,6 +47,8 @@
 <%@ page import="org.apache.commons.io.IOUtils" %>
 <%@ page import="org.apache.commons.lang.StringUtils" %>
 <%@ page import="org.jahia.modules.extendedgroovyconsole.LoggerWrapper" %>
+<%@ page import="org.jahia.modules.extendedgroovyconsole.HtmlEscapingWriter" %>
+<%@ page import="org.apache.taglibs.standard.functions.Functions" %>
 <%@ page import="org.jahia.modules.extendedgroovyconsole.taglibs.GroovyConsoleHelper" %>
 <%@ page import="java.util.Map" %>
 <%@ page import="org.slf4j.Logger" %>
@@ -63,7 +65,7 @@
     <link type="text/css" href="<c:url value='/modules/assets/css/jquery.fancybox.css'/>" rel="stylesheet"/>
     <link type="text/css" href="<c:url value='/modules/assets/css/jquery-ui.smoothness.css'/>" rel="stylesheet"/>
     <c:forEach items="${tools:getJQueryFiles()}" var="jqueryFile">
-        <script type="text/javascript" src="<c:url value='/modules/jquery/javascript/${jqueryFile}'/>"></script>
+        <script type="text/javascript" src="<c:url value='${jqueryFile}'/>"></script>
     </c:forEach>
     <script type="text/javascript" src="<c:url value='/modules/assets/javascript/jquery.fancybox.pack.js'/>"></script>
     <script type="text/javascript" src="<c:url value='/modules/assets/javascript/jquery-ui.min.js'/>"></script>
@@ -182,11 +184,13 @@
 
          */
             ScriptContext ctx = new SimpleScriptContext();
-            ctx.setWriter(new StringWriter());
+            final StringWriter scriptOutput = new StringWriter();
+            // The script's prints are escaped; the LoggerWrapper escapes its messages itself and keeps its <span> raw.
+            ctx.setWriter(new HtmlEscapingWriter(scriptOutput));
             Bindings bindings = engine.createBindings();
             final String loggerName = GroovyConsoleHelper.getScriptLoggerName(isPredefinedScript ? scriptURL : null);
             final Logger logger = LoggerFactory.getLogger(loggerName);
-            LoggerWrapper lw = new LoggerWrapper(logger, ctx.getWriter());
+            LoggerWrapper lw = new LoggerWrapper(logger, scriptOutput);
             bindings.put("log", lw);
             bindings.put("logger", lw);
             bindings.put("request", request);
@@ -202,7 +206,9 @@
             }
             ctx.setBindings(bindings, ScriptContext.ENGINE_SCOPE);
             Object result = engine.eval(code.toString(), ctx);
-            pageContext.setAttribute("result", result == null ? ((StringWriter) ctx.getWriter()).getBuffer().toString() : result);
+            // The page renders 'result' raw: the buffer is already escaped, the returned value is escaped here.
+            pageContext.setAttribute("result", result == null ? scriptOutput.getBuffer().toString()
+                    : Functions.escapeXml(String.valueOf(result)));
             final long duration = System.currentTimeMillis() - timer;
             pageContext.setAttribute("took", duration);
             logger.info("Script executed in {}", DateUtils.formatDurationWords(duration));
@@ -211,7 +217,7 @@
     <fieldset>
         <legend style="color: blue">Successfully executed in ${took} ms</legend>
         <br><strong>Result:</strong><br />
-        <pre class="results" id="scriptOutput">${fn:escapeXml(not empty result ? result : '<empty>')}</pre>
+        <pre class="results" id="scriptOutput">${not empty result ? result : '&lt;empty&gt;'}</pre>
         <button onclick="copyText('scriptOutput')">Copy to clipboard</button>
         </p>
     </fieldset>

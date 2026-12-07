@@ -47,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.helpers.MessageFormatter;
 
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.Writer;
 
 import static org.apache.taglibs.standard.functions.Functions.escapeXml;
@@ -161,7 +162,9 @@ public class LoggerWrapper extends org.slf4j.ext.LoggerWrapper {
 
         if (t != null) {
             out.print(getOpeningFormatting("stacktrace", logLevel));
-            t.printStackTrace(out);
+            StringWriter stack = new StringWriter();
+            t.printStackTrace(new PrintWriter(stack));
+            out.print(escapeXml(stack.getBuffer().toString()));
             out.print(getClosingFormatting(logLevel));
         }
     }

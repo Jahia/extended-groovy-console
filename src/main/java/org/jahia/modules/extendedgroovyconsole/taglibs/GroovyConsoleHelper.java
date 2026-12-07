@@ -116,6 +116,7 @@ public class GroovyConsoleHelper {
     /** Session attribute holding the console token. */
     private static final String CONSOLE_TOKEN_ATTRIBUTE = GroovyConsoleHelper.class.getName() + ".consoleToken";
     private static final int CONSOLE_TOKEN_BYTES = 32;
+    private static final String[] JQUERY_MODULES = {"jquery", "assets"};
     private static final SecureRandom TOKEN_RANDOM = new SecureRandom();
 
     /**
@@ -912,9 +913,33 @@ public class GroovyConsoleHelper {
                 .orElse(DEFAULT_LOGGER);
     }
 
+    /**
+     * Returns the URLs, relative to the context path, of the files that the static asset mapping lists for
+     * {@code jquery.js}. Each file is served by the module that holds it: jQuery by the jquery module, the
+     * Jahia plugin {@code jquery.jahia.min.js} by the assets module. A file that no such module holds is skipped.
+     */
     public static List<String> getJQueryFiles() {
         final Map<String, String> mappings = (Map<String, String>) SpringContextSingleton.getBean("org.jahia.services.render.StaticAssetMappingRegistry");
-        final String jquery = mappings.get("jquery.js");
-        return Arrays.asList(StringUtils.split(jquery));
+        final List<String> urls = new ArrayList<>();
+        for (String file : StringUtils.split(StringUtils.defaultString(mappings.get("jquery.js")))) {
+            final String url = findJavascriptUrl(file);
+            if (url == null) {
+                logger.warn("No module serves the jQuery file {}", file);
+            } else {
+                urls.add(url);
+            }
+        }
+        return urls;
+    }
+
+    private static String findJavascriptUrl(String file) {
+        for (String moduleId : JQUERY_MODULES) {
+            final JahiaTemplatesPackage module = ServicesRegistry.getInstance().getJahiaTemplateManagerService()
+                    .getTemplatePackageById(moduleId);
+            if (module != null && module.getResource("javascript/" + file) != null) {
+                return "/modules/" + moduleId + "/javascript/" + file;
+            }
+        }
+        return null;
     }
 }
